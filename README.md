@@ -5,7 +5,7 @@ This folder is prepared for Vercel. Upload the contents of this folder to GitHub
 In Vercel project settings, add these environment variables:
 
 - `GEMINI_API_KEY`: your Google AI Studio Gemini API key, required for AI suggestions. Keep it private.
-- `GEMINI_MODEL`: optional; defaults to `gemini-2.5-flash`.
+- `GEMINI_MODEL`: optional; defaults to `gemini-3.5-flash-lite`.
 - `APP_PASSWORD`: optional password for access to the app.
 
 After adding the key, redeploy the project. The app saves tasks in each browser's local storage.

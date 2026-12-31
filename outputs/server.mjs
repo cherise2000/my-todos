@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto';
 const port = Number(process.env.PORT || 4173);
 const apiKey = process.env.GEMINI_API_KEY;
 const appPassword = process.env.APP_PASSWORD;
-const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const indexPath = resolve('outputs/index.html');
 
 const schema = {
