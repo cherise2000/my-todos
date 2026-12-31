@@ -1,0 +1,6 @@
+{
+  "name": "little-by-little",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}
