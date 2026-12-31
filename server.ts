@@ -5,9 +5,9 @@ import { resolve } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 
 const port = Number(process.env.PORT || 4173);
-const apiKey = process.env.OPENAI_API_KEY;
+const apiKey = process.env.GEMINI_API_KEY;
 const appPassword = process.env.APP_PASSWORD;
-const model = process.env.OPENAI_MODEL || 'gpt-6.2-sol';
+const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const indexPath = resolve('outputs/index.html');
 
 const schema = {
@@ -60,7 +60,7 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { ready: Boolean(apiKey), model: apiKey ? model : null });
   }
   if (req.method === 'POST' && url.pathname === '/api/plan') {
-    if (!apiKey) return send(res, 503, { error: 'Add OPENAI_API_KEY to the server environment to enable AI planning.' });
+    if (!apiKey) return send(res, 503, { error: 'Add GEMINI_API_KEY to the server environment to enable AI planning.' });
     try {
       const { problem, area, language } = await readJson(req);
       if (typeof problem !== 'string' || !problem.trim()) return send(res, 400, { error: 'Describe the problem or goal first.' });
@@ -70,31 +70,27 @@ const server = createServer(async (req, res) => {
         work: 'Work', loved: 'Partner, family, and relationships'
       };
       const instructions = `You are a calm, practical life-organization assistant. Turn the user's described problem into a useful whole-task outline in the order it should be done. Adapt the number of steps to the actual complexity; do not force a fixed count or make filler steps. Include preparation, dependencies, decisions, and follow-up only when relevant. Each step should be concrete, clearly worded, and small enough to act on. Start with the most useful first action. Do not assign dates, times, timers, streaks, or pressure. Do not assume the user wants to complete everything at once. If important details are missing, state a small number of assumptions in the assumptions field rather than inventing facts. Write in language ${JSON.stringify(language || 'en')}. The selected life area is ${JSON.stringify(areaNames[area] || area || 'general life')}.`;
-      const upstream = await fetch('https://api.openai.com/v1/responses', {
+      const geminiSchema = { type: 'OBJECT', properties: { title: { type: 'STRING' }, summary: { type: 'STRING' }, assumptions: { type: 'ARRAY', items: { type: 'STRING' } }, steps: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['title', 'summary', 'assumptions', 'steps'] };
+      const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model,
-          store: false,
-          instructions,
-          input: problem.trim(),
-          text: { format: { type: 'json_schema', name: 'life_task_outline', strict: true, schema } }
+          systemInstruction: { parts: [{ text: instructions + ' Return only JSON matching the requested response schema.' }] },
+          contents: [{ role: 'user', parts: [{ text: problem.trim() }] }],
+          generationConfig: { responseMimeType: 'application/json', responseSchema: geminiSchema }
         }),
         signal: AbortSignal.timeout(60_000)
       });
       const payload = await upstream.json().catch(() => ({}));
       if (!upstream.ok) {
-        console.error('AI request failed with status', upstream.status);
-        return send(res, 502, { error: 'The AI service could not create an outline. Check the server API key and model settings.' });
+        console.error('Gemini request failed with status', upstream.status);
+        return send(res, 502, { error: 'Gemini could not create an outline. Check the Gemini API key and model settings.' });
       }
-      let outputText = payload.output_text;
-      if (!outputText && Array.isArray(payload.output)) {
-        outputText = payload.output.flatMap(item => item.content || []).find(part => part.type === 'output_text')?.text;
-      }
-      if (!outputText) return send(res, 502, { error: 'The AI service returned no outline. Please try again.' });
+      const outputText = payload.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('');
+      if (!outputText) return send(res, 502, { error: 'Gemini returned no outline. Please try again.' });
       let plan;
       try { plan = JSON.parse(outputText); }
-      catch { return send(res, 502, { error: 'The AI service returned an unreadable outline. Please try again.' }); }
+      catch { return send(res, 502, { error: 'Gemini returned an unreadable outline. Please try again.' }); }
       if (!Array.isArray(plan.steps) || plan.steps.length === 0) return send(res, 502, { error: 'The AI service returned no actionable steps. Please add more detail and try again.' });
       return send(res, 200, plan);
     } catch (error) {
@@ -111,5 +107,5 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, '0.0.0.0', () => {
   console.log(`Little by Little is listening on port ${port} for devices on your local network.`);
-  console.log(apiKey ? `AI planner enabled (${model}).` : 'AI planner needs OPENAI_API_KEY in the environment.');
+  console.log(apiKey ? `AI planner enabled (${model}).` : 'AI planner needs GEMINI_API_KEY in the environment.');
 });
